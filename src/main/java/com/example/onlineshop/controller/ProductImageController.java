@@ -9,6 +9,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import com.example.onlineshop.service.ProductImageUploadService;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -18,6 +21,7 @@ import java.util.List;
 public class ProductImageController {
 
     private final ProductImageService productImageService;
+    private final ProductImageUploadService productImageUploadService;
 
     @GetMapping
     public List<ProductImageResponse> getImages(
@@ -26,7 +30,7 @@ public class ProductImageController {
         return productImageService.getImages(variantId);
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ProductImageResponse addImage(
             @PathVariable Long variantId,
@@ -61,4 +65,17 @@ public class ProductImageController {
         return productImageService.reorderImages(variantId, request.imageIds());
     }
 
+    @PostMapping(
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductImageResponse uploadImage(
+            @PathVariable Long variantId,
+            @RequestParam("file") MultipartFile file
+    ) {
+        return productImageUploadService.uploadImage(
+                variantId,
+                file
+        );
+    }
 }

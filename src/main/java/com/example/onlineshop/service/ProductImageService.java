@@ -1,5 +1,6 @@
 package com.example.onlineshop.service;
 
+import com.example.onlineshop.dto.ImageUploadResult;
 import com.example.onlineshop.dto.ProductImageRequest;
 import com.example.onlineshop.dto.ProductImageResponse;
 import com.example.onlineshop.dto.ProductVariantResponse;
@@ -28,5 +29,8 @@ public interface ProductImageService {
             List<Long> imageIds
     );
 
-    void setMainImage(Long variantId, String imageUrl);
+    ProductImageResponse addUploadedImage(
+            Long variantId,
+            ImageUploadResult uploadResult
+    );
 }
