@@ -34,7 +34,7 @@ BACKUP_FILE="$BACKUP_DIR/online_shop_$(date -u +%Y%m%d_%H%M%S).dump"
 
 sudo -n docker compose exec -T postgres \
     pg_dump -U online_shop -d online_shop -Fc \
-    > "$BACKUP_FILE"
+    < /dev/null > "$BACKUP_FILE"
 
 sudo -n docker compose exec -T postgres \
     pg_restore -l < "$BACKUP_FILE" > /dev/null
