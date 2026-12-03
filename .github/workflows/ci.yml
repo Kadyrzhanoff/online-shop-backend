@@ -38,7 +38,7 @@ jobs:
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration
       DB_PASSWORD: test_password
-      JWT_SECRET: ci-test-secret-key-at-least-32-bytes-long
+      JWT_SECRET: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
       CLOUDINARY_CLOUD_NAME: dummy
       CLOUDINARY_API_KEY: dummy
       CLOUDINARY_API_SECRET: dummy
