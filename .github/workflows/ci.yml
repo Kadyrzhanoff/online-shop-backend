@@ -6,6 +6,7 @@ on:
       - main
       - 'feature/**'
       - 'refactor/**'
+      - 'fix/**'
   pull_request:
     branches:
       - main
@@ -93,13 +94,21 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key \
+          scp -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            scripts/deploy.sh \
+            "$SSH_USER@$SSH_HOST:~/deploy-online-shop.sh"
+
+          ssh -n -i ~/.ssh/deploy_key \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o BatchMode=yes \
             -o ConnectTimeout=15 \
             "$SSH_USER@$SSH_HOST" \
-            "bash -s -- $GITHUB_SHA" < scripts/deploy.sh
+            "bash ~/deploy-online-shop.sh $GITHUB_SHA"
 
       - name: Cleanup SSH key
         if: always()
