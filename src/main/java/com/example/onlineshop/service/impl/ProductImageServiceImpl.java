@@ -1,5 +1,6 @@
 package com.example.onlineshop.service.impl;
 
+import com.example.onlineshop.dto.ImageUploadResult;
 import com.example.onlineshop.dto.ProductImageRequest;
 import com.example.onlineshop.dto.ProductImageResponse;
 import com.example.onlineshop.entity.ProductImage;
@@ -14,6 +15,8 @@ import com.example.onlineshop.service.ProductImageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.onlineshop.event.ImageDeletedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.HashSet;
 import java.util.List;
@@ -26,6 +29,7 @@ import java.util.stream.Collectors;
 public class ProductImageServiceImpl implements ProductImageService {
 
     private static final int MAX_IMAGES = 5;
+    private final ApplicationEventPublisher eventPublisher;
 
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
@@ -70,8 +74,31 @@ public class ProductImageServiceImpl implements ProductImageService {
 
     @Override
     @Transactional
-    public ProductImageResponse addImage(Long variantId, ProductImageRequest request) {
+    public ProductImageResponse addImage(
+            Long variantId,
+            ProductImageRequest request
+    ) {
+        return saveImage(variantId, request.imageUrl(), null);
+    }
 
+    @Override
+    @Transactional
+    public ProductImageResponse addUploadedImage(
+            Long variantId,
+            ImageUploadResult uploadResult
+    ) {
+        return saveImage(
+                variantId,
+                uploadResult.imageUrl(),
+                uploadResult.publicId()
+        );
+    }
+
+    private ProductImageResponse saveImage(
+            Long variantId,
+            String imageUrl,
+            String publicId
+    ) {
         ProductVariant variant = getVariantForUpdate(variantId);
 
         List<ProductImage> images = productImageRepository
@@ -92,13 +119,15 @@ public class ProductImageServiceImpl implements ProductImageService {
             if (!occupied) {
                 break;
             }
+
             sortOrder++;
         }
 
         ProductImage image = new ProductImage();
 
         image.setVariant(variant);
-        image.setImageUrl(request.imageUrl());
+        image.setImageUrl(imageUrl);
+        image.setPublicId(publicId);
         image.setSortOrder(sortOrder);
 
         ProductImage savedImage = productImageRepository.save(image);
@@ -117,7 +146,15 @@ public class ProductImageServiceImpl implements ProductImageService {
 
         ProductImage image = getImage(variantId, imageId);
 
-        image.setImageUrl(request.imageUrl());
+        if (!image.getImageUrl().equals(request.imageUrl())) {
+
+            String oldPublicId = image.getPublicId();
+
+            image.setImageUrl(request.imageUrl());
+            image.setPublicId(null);
+
+            scheduleImageDeletion(oldPublicId);
+        }
 
         return toResponse(image);
     }
@@ -129,6 +166,8 @@ public class ProductImageServiceImpl implements ProductImageService {
         getVariantForUpdate(variantId);
 
         ProductImage image = getImage(variantId, imageId);
+
+        String publicId = image.getPublicId();
 
         productImageRepository.delete(image);
         productImageRepository.flush();
@@ -142,9 +181,10 @@ public class ProductImageServiceImpl implements ProductImageService {
 
             if (currentImage.getSortOrder() != i) {
                 currentImage.setSortOrder(i);
-                productImageRepository.flush();
             }
         }
+
+        scheduleImageDeletion(publicId);
     }
 
     @Override
@@ -183,22 +223,11 @@ public class ProductImageServiceImpl implements ProductImageService {
 
     }
 
-    @Override
-    @Transactional
-    public void setMainImage(Long variantId, String imageUrl) {
-
-        getVariantForUpdate(variantId);
-
-        List<ProductImage> images = productImageRepository
-                .findByVariantIdOrderBySortOrderAsc(variantId);
-
-        ProductImageRequest request =
-                new ProductImageRequest(imageUrl);
-
-        if (images.isEmpty()){
-            addImage(variantId, request);
-        } else {
-            images.getFirst().setImageUrl(imageUrl);
+    private void scheduleImageDeletion(String publicId) {
+        if (publicId != null && !publicId.isBlank()) {
+            eventPublisher.publishEvent(
+                    new ImageDeletedEvent(publicId)
+            );
         }
     }
 }

@@ -6,7 +6,6 @@ import com.example.onlineshop.entity.*;
 import com.example.onlineshop.exception.ProductNotFoundException;
 import com.example.onlineshop.exception.VariantNotFoundException;
 import com.example.onlineshop.repository.*;
-import com.example.onlineshop.service.ProductImageService;
 import com.example.onlineshop.service.ProductService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import com.example.onlineshop.exception.CatgoryNotFoundException;
+import com.example.onlineshop.event.ImageDeletedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -31,7 +32,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductVariantRepository productVariantRepository;
     private final VariantStockRepository variantStockRepository;
     private final ProductImageRepository productImageRepository;
-    private final ProductImageService productImageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -58,17 +59,9 @@ public class ProductServiceImpl implements ProductService {
             ProductVariant variant = new ProductVariant();
 
             variant.setColor(variantRequest.color());
-            variant.setColorImageUrl(variantRequest.colorImageUrl());
             variant.setProduct(savedProduct);
 
             ProductVariant savedVariant = productVariantRepository.save(variant);
-
-            if (variantRequest.productImageUrl() != null) {
-                productImageService.setMainImage(
-                        savedVariant.getId(),
-                        variantRequest.productImageUrl()
-                );
-            }
 
             Set<ClothingSize> usedSizes = new HashSet<>();
 
@@ -269,16 +262,8 @@ public class ProductServiceImpl implements ProductService {
         ProductVariant variant = new ProductVariant();
         variant.setProduct(product);
         variant.setColor(request.color());
-        variant.setColorImageUrl(request.colorImageUrl());
 
         ProductVariant savedVariant = productVariantRepository.save(variant);
-
-        if (request.productImageUrl() != null) {
-            productImageService.setMainImage(
-                    savedVariant.getId(),
-                    request.productImageUrl()
-            );
-        }
 
         Set<ClothingSize> usedSizes = new HashSet<>();
 
@@ -307,22 +292,13 @@ public class ProductServiceImpl implements ProductService {
             Long variantId,
             VariantUpdateRequest request
     ) {
-        ProductVariant variant = productVariantRepository.findByIdForUpdate(variantId)
-                .orElseThrow(() -> new VariantNotFoundException(variantId));
+        ProductVariant variant = productVariantRepository
+                .findByIdForUpdate(variantId)
+                .orElseThrow(() ->
+                        new VariantNotFoundException(variantId));
 
         if (request.color() != null) {
             variant.setColor(request.color());
-        }
-
-        if (request.colorImageUrl() != null) {
-            variant.setColorImageUrl(request.colorImageUrl());
-        }
-
-        if (request.productImageUrl() != null) {
-            productImageService.setMainImage(
-                    variantId,
-                    request.productImageUrl()
-            );
         }
 
         Product product = variant.getProduct();
@@ -334,8 +310,24 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public void deleteVariant(Long variantId) {
 
-        ProductVariant variant = productVariantRepository.findByIdForUpdate(variantId)
-                .orElseThrow(() -> new VariantNotFoundException(variantId));
+        ProductVariant variant = productVariantRepository
+                .findByIdForUpdate(variantId)
+                .orElseThrow(() ->
+                        new VariantNotFoundException(variantId));
+
+        List<ProductImage> images = productImageRepository
+                .findByVariantIdOrderBySortOrderAsc(variantId);
+
+        for (ProductImage image : images) {
+
+            String publicId = image.getPublicId();
+
+            if (publicId != null && !publicId.isBlank()) {
+                eventPublisher.publishEvent(
+                        new ImageDeletedEvent(publicId)
+                );
+            }
+        }
 
         variantStockRepository.deleteByVariantId(variantId);
 
